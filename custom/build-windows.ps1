@@ -151,6 +151,8 @@ Copy-Item .\flutter\macos\Runner\bridge_generated.h .\flutter\ios\Runner\bridge_
 
 Run py -3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
 Move-Item .\flutter\build\windows\x64\runner\Release .\rustdesk
+# The installer copies this folder and points the service, shortcuts and uninstall entry at <app_name>.exe.
+Rename-Item .\rustdesk\rustdesk.exe "$($BrandInfo.app_name).exe"
 
 Invoke-WebRequest https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
 Expand-Archive usbmmidd_v2.zip -DestinationPath .
@@ -186,7 +188,7 @@ Copy-Item "$TopMost\WindowInjection\x64\Release\WindowInjection.dll" .\rustdesk
 (Get-Content res\manifest.xml) | Where-Object { $_ -notmatch 'dpiAware' } | Set-Content res\manifest.xml
 Push-Location libs\portable
 Run py -3 -m pip install -r requirements.txt
-Run py -3 .\generate.py -f ..\..\rustdesk\ -o . -e ..\..\rustdesk\rustdesk.exe
+Run py -3 .\generate.py -f ..\..\rustdesk\ -o . -e "..\..\rustdesk\$($BrandInfo.app_name).exe"
 Pop-Location
 $Exe = "$B\out\$($BrandInfo.file_prefix)-$Variant-$Version-x86_64.exe"
 Move-Item -Force .\target\release\rustdesk-portable-packer.exe $Exe

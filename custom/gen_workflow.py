@@ -130,6 +130,12 @@ def main():
     win.drop("Upload unsigned", "Sign rustdesk files", "Add MSBuild to PATH", "Build msi",
              "Build pre-built MSI template", "Upload unsigned msi template",
              "Sign rustdesk self-extracted file")
+    # The installer copies the build folder and points the service, shortcuts and
+    # uninstall entry at <app name>.exe, so the runner has to carry that name.
+    win.replace("Build rustdesk", "/runner/Release ./rustdesk\n",
+                f"/runner/Release ./rustdesk\n          mv ./rustdesk/rustdesk.exe ./rustdesk/{APP}.exe\n")
+    win.replace("Build self-extracted executable",
+                "-e ../../rustdesk/rustdesk.exe", f"-e ../../rustdesk/{APP}.exe")
     win.replace("Build self-extracted executable",
                 f"./SignOutput/rustdesk-{VERSION}-{ARCH}.exe",
                 f"./SignOutput/{PREFIX}-{VARIANT}-{VERSION}-{ARCH}.exe")
