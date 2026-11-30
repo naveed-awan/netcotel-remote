@@ -1,6 +1,6 @@
 {
   "app_name": "UneqRemote",
-  "display_name": "UNEQ Remote",
+  "display_name": "UNEQ IT-Service Remote",
   "bundle_id": "de.uneq-it.remote",
   "file_prefix": "uneq-remote",
   "rendezvous_server": "remote.netcotel.de",

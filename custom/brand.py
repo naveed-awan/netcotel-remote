@@ -161,6 +161,24 @@ def main():
     edit(packer, 'ProductName = "RustDesk"', f'ProductName = "{display}"')
     edit(packer, 'FileDescription = "RustDesk Remote Desktop"', f'FileDescription = "{display}"')
 
+    # Windows install: the Start menu folder, shortcuts and the Apps & Features entry show
+    # the display name. Paths, the service and the registry key keep the plain app name,
+    # and so does the window title, which the runner looks up to find a running instance.
+    if not re.fullmatch(r"[A-Za-z0-9 .\-]+", display):
+        # pasted into Rust format strings and cmd.exe lines
+        raise SystemExit("display_name may only use letters, digits, spaces, '.' and '-'")
+    win = "src/platform/windows.rs"
+    edit(win, '"%ProgramData%\\\\Microsoft\\\\Windows\\\\Start Menu\\\\Programs\\\\{}",\n'
+              '        crate::get_app_name()\n',
+         f'"%ProgramData%\\\\Microsoft\\\\Windows\\\\Start Menu\\\\Programs\\\\{display}",\n')
+    edit(win, "{app_name}.lnk", f"{display}.lnk", count=11)
+    edit(win, '"copy /Y \\"{}\\\\{}.lnk\\" \\"%PUBLIC%\\\\Desktop\\\\\\"",\n'
+              '            tmp_path,\n'
+              '            crate::get_app_name()\n',
+         f'"copy /Y \\"{{}}\\\\{display}.lnk\\" \\"%PUBLIC%\\\\Desktop\\\\\\"",\n'
+         '            tmp_path,\n')
+    edit(win, '/v DisplayName /t REG_SZ /d \\"{app_name}\\"', f'/v DisplayName /t REG_SZ /d \\"{display}\\"')
+
     # macOS: the bundle and its executable must be named after the app, because the
     # daemon/agent plists are rewritten to /Applications/<app>.app/Contents/MacOS/<app>.
     edit("flutter/macos/Runner/Configs/AppInfo.xcconfig", "PRODUCT_NAME = RustDesk", f"PRODUCT_NAME = {app}")
