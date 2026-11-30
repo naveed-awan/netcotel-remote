@@ -131,6 +131,7 @@ if (-not (Test-Path "$TopMost\WindowInjection\x64\Release\WindowInjection.dll"))
 # A fresh worktree per build, because brand.py rewrites the sources it brands.
 $Src = "$B\src\$Brand-$Variant"
 if (Test-Path $Src) { Run git -C $Repo worktree remove --force $Src }
+Run git -C $Repo worktree prune
 Run git -C $Repo worktree add -q --detach $Src HEAD
 Set-Location $Src
 Run git submodule update -q --init --recursive

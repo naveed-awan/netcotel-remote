@@ -76,6 +76,7 @@ SRC=$B/src/$BRAND-$VARIANT
 if [ -e "$SRC" ]; then
   git -C "$REPO" worktree remove --force "$SRC"
 fi
+git -C "$REPO" worktree prune
 git -C "$REPO" worktree add -q --detach "$SRC" HEAD
 cd "$SRC"
 git submodule update -q --init --recursive
