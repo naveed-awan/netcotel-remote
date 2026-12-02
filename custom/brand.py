@@ -93,6 +93,10 @@ def main():
     if variant in ("kunde", "dauerhaft"):
         settings["HARD_SETTINGS"]["conn-type"] = "incoming"
         settings["BUILTIN_SETTINGS"]["hide-network-settings"] = "Y"
+    # Quick support: the uninstalled client asks for admin rights once at start, so UAC
+    # prompts during the session (installing software, say) show up on our side too.
+    if variant == "kunde":
+        settings["OVERWRITE_LOCAL_SETTINGS"] = {"pre-elevate-service": "Y"}
     # Unattended access: the preset password lets us in without anyone accepting.
     # The connection window stays visible, so the person at the PC sees the session.
     if variant == "dauerhaft":
