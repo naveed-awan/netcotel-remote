@@ -17,7 +17,12 @@ B=${NR_BUILD_DIR:-$(dirname "$REPO")/netcotel-build}
 
 # Same versions as CI, so a local build and a CI build come from the same toolchain.
 wf_env() { sed -n "s/^  $1: \"\([^\"]*\)\".*/\1/p" "$REPO/.github/workflows/$2" | head -n1; }
-FLUTTER_VERSION=$(wf_env FLUTTER_VERSION custom-build.yml)
+ARCH=$(uname -m)
+if [ "$ARCH" = "arm64" ]; then
+  FLUTTER_VERSION=$(wf_env FLUTTER_MACOS_ARM_VERSION custom-build.yml)
+else
+  FLUTTER_VERSION=$(wf_env FLUTTER_VERSION custom-build.yml)
+fi
 RUST_VERSION=$(wf_env MAC_RUST_VERSION custom-build.yml)
 VCPKG_COMMIT=$(wf_env VCPKG_COMMIT_ID custom-build.yml)
 FRB_VERSION=$(wf_env FLUTTER_RUST_BRIDGE_VERSION bridge.yml)
@@ -34,7 +39,8 @@ if ! xcodebuild -version >/dev/null 2>&1; then
 fi
 
 mkdir -p "$B/bin" "$B/out" "$B/src"
-export PATH="$B/bin:$B/flutter/bin:$HOME/.cargo/bin:$(brew --prefix)/bin:$PATH"
+FLUTTER=$B/flutter-$FLUTTER_VERSION
+export PATH="$B/bin:$FLUTTER/bin:$HOME/.cargo/bin:$(brew --prefix)/bin:$PATH"
 export RUSTUP_TOOLCHAIN=$RUST_VERSION
 export VCPKG_ROOT=$B/vcpkg
 
@@ -44,18 +50,23 @@ if ! command -v nasm >/dev/null; then
   unzip -qo "$B/nasm.zip" -d "$B" && cp "$B/nasm-2.16.03/nasm" "$B/bin/"
 fi
 
-if [ ! -d "$B/flutter" ]; then
-  git clone -q --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$B/flutter"
+if [ ! -d "$FLUTTER" ]; then
+  git clone -q --depth 1 -b "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$FLUTTER"
 fi
-if [ ! -f "$B/flutter/.nr-patched" ]; then
+if [ ! -f "$FLUTTER/.nr-patched" ]; then
   if [ "$FLUTTER_VERSION" = "3.24.5" ]; then
-    git -C "$B/flutter" apply "$REPO/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+    git -C "$FLUTTER" apply "$REPO/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
   fi
   # https://github.com/flutter/flutter/issues/133533
   sed -i '' -e 's/_setFramesEnabledState(false);/\/\/_setFramesEnabledState(false);/g' \
-    "$B/flutter/packages/flutter/lib/src/scheduler/binding.dart"
-  touch "$B/flutter/.nr-patched"
+    "$FLUTTER/packages/flutter/lib/src/scheduler/binding.dart"
+  grep -q '//_setFramesEnabledState(false);' "$FLUTTER/packages/flutter/lib/src/scheduler/binding.dart"
+  touch "$FLUTTER/.nr-patched"
   flutter config --no-analytics >/dev/null
+fi
+if [ "$ARCH" = "arm64" ]; then
+  # 3.44 would otherwise move the Xcode project from CocoaPods to Swift Package Manager.
+  flutter config --no-enable-swift-package-manager >/dev/null
 fi
 
 rustup toolchain install "$RUST_VERSION" --profile minimal -c rustfmt
@@ -87,14 +98,21 @@ b = json.load(open(sys.argv[1]))
 print(b["app_name"], b["display_name"], b["file_prefix"], sep="\n")' "custom/brands/$BRAND/brand.json")
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
 
+if [ "$ARCH" = "arm64" ]; then
+  # The script is written for GNU sed; macOS's sed only differs in how it takes -i.
+  sed() { if [ "$1" = "-i" ]; then shift; /usr/bin/sed -i '' "$@"; else /usr/bin/sed "$@"; fi; }
+  export -f sed
+  bash .github/patches/apply_flutter_3.44_source_patches.sh
+  unset -f sed
+fi
+
 "$VCPKG_ROOT/vcpkg" install --x-install-root="$VCPKG_ROOT/installed"
 
-(cd flutter && flutter pub get)
+(cd flutter && flutter pub get --enforce-lockfile)
 flutter_rust_bridge_codegen --rust-input ./src/flutter_ffi.rs \
   --dart-output ./flutter/lib/generated_bridge.dart --c-output ./flutter/macos/Runner/bridge_generated.h
 cp ./flutter/macos/Runner/bridge_generated.h ./flutter/ios/Runner/bridge_generated.h
 
-ARCH=$(uname -m)
 if [ "$ARCH" = "arm64" ]; then
   MIN_MACOS_VERSION="12.3"
   sed -i '' -e "s/MACOSX_DEPLOYMENT_TARGET\=[0-9]*.[0-9]*/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}/" build.py
