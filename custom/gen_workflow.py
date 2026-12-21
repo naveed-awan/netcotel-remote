@@ -127,9 +127,12 @@ def main():
     win = Job("build-for-windows-flutter", block("build-for-windows-flutter"))
     win.insert_after("Checkout source code", BRAND_STEP)
     # The MSI would install under the stock name, so only the self-extracting exe is shipped.
-    win.drop("Upload unsigned", "Sign rustdesk files", "Add MSBuild to PATH", "Build msi",
+    win.drop("Upload unsigned", "Sign rustdesk files", "Verify Windows Flutter version",
+             "Verify template payload signatures", "Build template packer",
+             "Upload unsigned template packer", "Add MSBuild to PATH", "Build msi",
              "Build pre-built MSI template", "Upload unsigned msi template",
-             "Sign rustdesk self-extracted file")
+             "Sign rustdesk self-extracted file", "Upload signed Windows Flutter EXE",
+             "Upload signed Windows Flutter MSI")
     # The installer copies the build folder and points the service, shortcuts and
     # uninstall entry at <app name>.exe, so the runner has to carry that name.
     win.replace("Build rustdesk", "/runner/Release ./rustdesk\n",
@@ -144,18 +147,28 @@ def main():
 
     mac = Job("build-for-macOS", block("build-for-macOS"))
     mac.insert_after("Checkout source code", BRAND_STEP)
-    mac.drop("Upload unsigned macOS app", "Codesign app and create signed dmg", "Rename rustdesk")
+    mac.drop("Test verified updates", "Upload unsigned macOS app", "Codesign app and create signed dmg",
+             "Rename rustdesk", "Upload signed macOS DMG")
     mac.swap("create unsigned dmg", MAC_DMG_STEP)
     mac.replace("Publish DMG package", f"rustdesk*-{ARCH}.dmg", f"{PREFIX}-*-{ARCH}.dmg")
 
     out = ("".join(lines[env_start:jobs_start]) + "jobs:\n"
            + block("generate-bridge") + block("build-RustDeskTempTopMostWindow")
            + win.text() + mac.text())
+    # Upstream's signed metadata tells stock clients where to update from; ours never publish it,
+    # so the job that checks its signing keys is left out as well.
+    out = out.replace("inputs.publish-update-metadata", "false")
+    out = out.replace("    needs: [validate-update-metadata-keys]\n", "")
     out = out.replace("inputs.upload-artifact", "true")
     out = out.replace("inputs.upload-tag", "format('build-{0}-{1}', inputs.brand, inputs.variant)")
     leftover = set(re.findall(r"inputs\.[\w-]+", out)) - {"inputs.brand", "inputs.variant"}
     if leftover:
         raise SystemExit(f"unhandled workflow inputs: {sorted(leftover)}")
+    # GitHub rejects the whole file if a job waits for one that is not in it.
+    jobs = set(re.findall(r"(?m)^  ([A-Za-z0-9_-]+):\s*$", out[out.index("\njobs:\n"):]))
+    needed = {n.strip() for ns in re.findall(r"(?m)^    needs: \[(.*)\]", out) for n in ns.split(",")}
+    if needed - jobs:
+        raise SystemExit(f"jobs wait for jobs that are left out: {sorted(needed - jobs)}")
     DST.write_text(HEADER + out)
     print(f"wrote {DST.relative_to(ROOT)} ({out.count(chr(10))} lines)")
 
