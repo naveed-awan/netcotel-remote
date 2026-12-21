@@ -82,6 +82,9 @@ def main():
         "OVERWRITE_SETTINGS": {
             "custom-rendezvous-server": brand["rendezvous_server"],
             "key": brand["server_key"],
+            # An installed Windows client would otherwise offer "Auto update", which
+            # downloads and runs the stock RustDesk installer.
+            "allow-auto-update": "N",
         },
         "HARD_SETTINGS": {"disable-ab": "Y", "disable-account": "Y"},
         "BUILTIN_SETTINGS": {
