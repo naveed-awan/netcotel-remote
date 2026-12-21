@@ -97,6 +97,14 @@ def main():
     # prompts during the session (installing software, say) show up on our side too.
     if variant == "kunde":
         settings["OVERWRITE_LOCAL_SETTINGS"] = {"pre-elevate-service": "Y"}
+    # Our side: sessions start muted and the monitor switch shows even while the toolbar is
+    # collapsed. These are defaults, so both can still be changed in the settings.
+    if variant == "admin":
+        settings["DEFAULT_DISPLAY_SETTINGS"] = {"disable_audio": "Y"}
+        settings["DEFAULT_LOCAL_SETTINGS"] = {
+            "allow-monitor-switch-main-toolbar": "Y",
+            "allow-monitor-switch-min-toolbar": "Y",
+        }
     # Unattended access: the preset password lets us in without anyone accepting.
     # The connection window stays visible, so the person at the PC sees the session.
     if variant == "dauerhaft":
@@ -111,6 +119,22 @@ def main():
          "pub fn load_custom_client() {\n    apply_builtin_client_config();\n")
     with open(ROOT / common, "a", encoding="utf-8", newline="") as f:
         f.write(f"\n// Added by custom/brand.py\nfn apply_builtin_client_config() {{\n{inserts}}}\n")
+
+    # The mute default only reaches PCs we never connected to; known ones keep their own saved
+    # value. Reset that one per session, and on disk, because every toggle starts from the file.
+    if variant == "admin":
+        edit("src/client.rs",
+             "        let config = self.load_config();\n"
+             "        self.remember = !config.password.is_empty();\n",
+             "        let mut config = self.load_config();\n"
+             "        if conn_type == ConnType::DEFAULT_CONN\n"
+             "            && config::DisableAudio::default().v\n"
+             "            && !config.disable_audio.v\n"
+             "        {\n"
+             "            config.disable_audio.v = true;\n"
+             "            config.store(&self.id);\n"
+             "        }\n"
+             "        self.remember = !config.password.is_empty();\n")
 
     # Brand colors in place of the stock blue.
     accent, button = brand["accent_color"], brand["button_color"]
