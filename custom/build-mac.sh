@@ -99,6 +99,9 @@ if [ "$ARCH" = "arm64" ]; then
   MIN_MACOS_VERSION="12.3"
   sed -i '' -e "s/MACOSX_DEPLOYMENT_TARGET\=[0-9]*.[0-9]*/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}/" build.py
   sed -i '' -e "s/platform :osx, '.*'/platform :osx, '${MIN_MACOS_VERSION}'/" flutter/macos/Podfile
+  # Pods keep their own, older minimum, which Xcode 27 refuses below 12.0.
+  sed -i '' -e "s/^    flutter_additional_macos_build_settings(target)$/&; target.build_configurations.each { |c| c.build_settings['MACOSX_DEPLOYMENT_TARGET'] = '${MIN_MACOS_VERSION}' }/" flutter/macos/Podfile
+  grep -q "MACOSX_DEPLOYMENT_TARGET" flutter/macos/Podfile
   sed -i '' -e "s/osx_minimum_system_version = \"[0-9]*.[0-9]*\"/osx_minimum_system_version = \"${MIN_MACOS_VERSION}\"/" Cargo.toml
   sed -i '' -e "s/MACOSX_DEPLOYMENT_TARGET = [0-9]*.[0-9]*;/MACOSX_DEPLOYMENT_TARGET = ${MIN_MACOS_VERSION};/" flutter/macos/Runner.xcodeproj/project.pbxproj
 fi
